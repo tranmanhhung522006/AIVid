@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: aivid
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: STUDIO_PASSWORD
+        generateValue: true
+      - key: EXPORT_TTL_SECONDS
+        value: "1800"
