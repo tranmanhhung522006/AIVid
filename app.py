@@ -48,6 +48,10 @@ async def protect(request:Request,call_next):
 @app.get('/health')
 def health(): return {'status':'ok'}
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
+# GPU generation is deliberately disabled on Render/Neon production.
+if not CLOUD:
+ from cinema import router as cinema_router
+ app.include_router(cinema_router)
 lock=Lock(); job={'state':'idle','done':0,'total':0}; approvals=['story','accuracy','rights','safety']
 TTL=max(60,min(3600,int(os.getenv('EXPORT_TTL_SECONDS','1800'))))
 active_transfers={}

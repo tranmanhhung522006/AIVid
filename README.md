@@ -1,6 +1,10 @@
-# AIVid v0.4 — Personal animation studio
+# AIVid — Animation + Local Cinematic Studio
 
-## Deploy Render + Neon
+**Recommended: Windows local setup.** Download and extract the repository ZIP, double-click `Setup.bat` once, then double-click `Start.bat` whenever you want to use AIVid. [Windows setup guide](docs/LOCAL_WINDOWS.md). On Linux/macOS use `run.sh` with a separately installed engine. No Neon, Render, or API key is needed. Video assets and completed films remain on your drive under `data/cinema`. See [Cinematic Studio setup](docs/CINEMA.md). Legacy cloud animation deployment remains optional.
+
+## Legacy optional deployment (not needed for local AI video)
+
+### Deploy Render + Neon
 1. Create a Neon PostgreSQL project and copy its connection string (TLS `sslmode=require`).
 2. Upload this source tree to GitHub (keep all files at the repository root). Create a Render Blueprint from the repository. Enter `DATABASE_URL`. Render generates `STUDIO_PASSWORD`; retrieve it from Environment. Use username `admin` over HTTPS.
 3. Optional AI script generation: set `OPENAI_API_KEY` and `OPENAI_MODEL` (Chat Completions JSON mode). Optional paid TTS: set `OPENAI_TTS_MODEL` and `OPENAI_TTS_VOICE` (default `alloy`). The latter uses the same API key. No paid API calls occur unless explicitly requested; the TTS choice must be selected before rendering.

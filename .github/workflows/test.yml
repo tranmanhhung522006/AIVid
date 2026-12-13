@@ -11,3 +11,15 @@ jobs:
       - run: pip install -r requirements.txt pytest httpx
       - run: python -m pytest -q
       - run: node --check static/app.js
+      - run: node --check cinema_ui/app.js
+
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pytest
+      - run: python -m pytest tests/test_local_manager.py -q
+      - run: python -m py_compile local_manager.py launch_local.py cinema.py cinema_engine.py cinema_framepack.py
