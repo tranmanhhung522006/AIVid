@@ -1,7 +1,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const root = "/cinema/api";
-let project = null, busy = false, timer = null, dirty = false, checking = false;
+let project = null, busy = false, timer = null, dirty = false, checking = false, defaultEngine = "wan";
 const isRunning = p => ["submitting", "generating", "exporting"].includes(p?.job?.state);
 function say(s, error=false){$("notice").textContent=s; $("notice").className=error?"error":"";}
 async function api(path, method="GET", body){
@@ -24,7 +24,7 @@ async function check(){
     if(checking)return;
     checking=true;
     const p=$("engine");p.textContent="Đang kiểm tra FFmpeg và ComfyUI...";
-    try{const h=await api("/health");p.replaceChildren(el("h2","Engine local"),el("p","FFmpeg: "+(h.ffmpeg?"sẵn sàng":"chưa có")+" · ComfyUI: "+(h.comfy?"đã kết nối":"chưa kết nối")+" · Wan 2.2: "+(h.wan_ready?"đã tìm thấy model":"chưa sẵn sàng")+" · FramePack: "+(h.framepack?"đã kết nối":"chưa kết nối")),
+    try{const h=await api("/health");if(["wan","framepack"].includes(h.default_engine))defaultEngine=h.default_engine;else if(h.framepack&&!h.comfy)defaultEngine="framepack";p.replaceChildren(el("h2","Engine local"),el("p","FFmpeg: "+(h.ffmpeg?"sẵn sàng":"chưa có")+" · ComfyUI: "+(h.comfy?"đã kết nối":"chưa kết nối")+" · Wan 2.2: "+(h.wan_ready?"đã tìm thấy model":"chưa sẵn sàng")+" · FramePack: "+(h.framepack?"đã kết nối":"chưa kết nối")),
         el("p",h.devices?.map(d=>d.name+" · "+(d.vram_total/1073741824).toFixed(1)+" GB VRAM").join(" | ")||"Chưa xác minh GPU."),
         el("p",h.missing_models?.length?"Thiếu: "+h.missing_models.join(", "):h.note||"Workflow tùy chỉnh: "+(h.custom?"đã cấu hình":"chưa cấu hình"),"small"));
         const a=el("a","Hướng dẫn cài model Wan chính thức");a.href="https://comfyanonymous.github.io/ComfyUI_examples/wan22/";a.target="_blank";a.rel="noopener";p.append(a);
@@ -150,7 +150,7 @@ $("new").onclick=()=>action(async()=>{if(dirty&&!confirm("Bỏ các chỉnh sử
 for(const id of ["title","format","language","music"])$(id).onchange=()=>{project[id]=$(id).value;change()};
 $("save").onclick=()=>action(async()=>{await save();await list(project.id);say("Đã lưu dự án.");});
 $("upload").onclick=()=>action(upload);
-$("add").onclick=()=>action(()=>{if(project.shots.length>=120)throw Error("Tối đa 120 cảnh.");project.shots.push({title:"Cảnh "+(project.shots.length+1),prompt:"",negative:"",seconds:3,steps:20,seed:Math.floor(Math.random()*4294967296),size:project.format==="portrait"?"portrait":"draft",engine:"wan",voice:"clip",frame:"",refs:[],clip:"",audio:"",dialogue:""});change();});
+$("add").onclick=()=>action(()=>{if(project.shots.length>=120)throw Error("Tối đa 120 cảnh.");project.shots.push({title:"Cảnh "+(project.shots.length+1),prompt:"",negative:"",seconds:3,steps:20,seed:Math.floor(Math.random()*4294967296),size:project.format==="portrait"?"portrait":"draft",engine:defaultEngine,voice:"clip",frame:"",refs:[],clip:"",audio:"",dialogue:""});change();});
 $("batch").onclick=()=>action(async()=>{const n=project.shots.filter(s=>!s.clip).length;if(!n)throw Error("Tất cả cảnh đã có clip.");if(!confirm("Render lần lượt "+n+" cảnh còn thiếu? Nên thử một cảnh trước. Tôi có quyền sử dụng ảnh đã chọn."))return;await save();project=await api(path("/generate-missing"),"POST",{rights:true});});
 $("export").onclick=()=>action(async()=>{if(!$("approved").checked)throw Error("Xác nhận đã duyệt nội dung trước khi xuất.");await save();project=await api(path("/export"),"POST",{approved:true});});
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue="";}});

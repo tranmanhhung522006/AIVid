@@ -8,6 +8,8 @@ apply. This branch has no verified GPU benchmark or identity guarantee.
 
 ## Start here (Windows)
 
+For automated setup use [Setup.bat and Start.bat](LOCAL_WINDOWS.md). The following is the manual setup path.
+
 1. Install FFmpeg (both ffmpeg and ffprobe on PATH). Install eSpeak NG only if
    you want offline narration. Keep your existing Python 3.11+ AIVid setup.
 2. Install a trusted ComfyUI distribution from https://github.com/Comfy-Org/ComfyUI
@@ -22,7 +24,7 @@ apply. This branch has no verified GPU benchmark or identity guarantee.
    The paths are relative to ComfyUI/models. These are large files. A recent
    ComfyUI with the native Wan22ImageToVideoLatent, CreateVideo and SaveVideo
    nodes is required. Start ComfyUI, test its official 5B video example first.
-4. Run AIVid's run.bat (or run.sh on Linux/macOS). The local launcher clears cloud database/API variables for this process, disables proxy headers, and opens
+4. For a manual Windows installation, run .venv\Scripts\python.exe launch_local.py (or run.sh on Linux/macOS) after setting up AIVid's virtual environment. The local launcher clears cloud database/API variables for this process, disables proxy headers, and opens
    http://127.0.0.1:8000/cinema/ and click the engine check. The page reports
    connectivity, model filenames and reported GPU memory, not proof of available
    inference memory. Optional environment AIVID_COMFY_PORT changes the loopback port.

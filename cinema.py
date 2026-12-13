@@ -158,6 +158,7 @@ def health():
     out = {"ffmpeg": bool(shutil.which("ffmpeg") and shutil.which("ffprobe")),
            "custom": bool(os.getenv("AIVID_CINEMA_WORKFLOW")),
            "framepack": False,
+           "default_engine": os.getenv("AIVID_DEFAULT_ENGINE", "wan"),
            "comfy": False, "wan_ready": False}
     try:
         comfy = Comfy()

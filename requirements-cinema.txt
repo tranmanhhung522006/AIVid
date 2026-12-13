@@ -1,1 +1,1 @@
-gradio_client>=1.8,<3
+gradio_client>=1.8,<2
