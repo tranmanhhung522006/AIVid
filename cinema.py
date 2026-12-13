@@ -9,6 +9,7 @@ import os
 import secrets
 import shutil
 import threading
+from urllib.parse import urlsplit
 from pathlib import Path
 from fastapi import APIRouter, Body, HTTPException, Request, Depends
 from fastapi.responses import FileResponse
@@ -25,10 +26,15 @@ UPLOAD_LIMIT = 64 * 1024 * 1024
 def local_only(request: Request):
     if not request.client or request.client.host not in ("127.0.0.1", "::1"):
         raise HTTPException(403, "Cinematic Studio is available only on this computer.")
+    host = request.headers.get("host", "")
+    try:
+        if urlsplit("http://" + host).hostname not in ("localhost", "127.0.0.1", "::1"):
+            raise HTTPException(403, "Non-loopback host rejected.")
+    except ValueError:
+        raise HTTPException(403, "Invalid host.")
     if request.method not in ("GET", "HEAD"):
         origin = request.headers.get("origin")
-        if origin and origin not in ("http://127.0.0.1:8000", "http://localhost:8000",
-                                      "http://" + request.headers.get("host", "")):
+        if origin and origin != "http://" + host:
             raise HTTPException(403, "Cross-origin request rejected.")
         try:
             if int(request.headers.get("content-length", "0")) > UPLOAD_LIMIT * 2:
@@ -93,13 +99,13 @@ def shot_schema(p, s):
     if not isinstance(s, dict):
         fail("Invalid shot.")
     engine = s.get("engine", "wan")
-    if engine not in ("wan", "custom"):
+    if engine not in ("wan", "framepack", "custom"):
         fail("Invalid engine.")
     size = s.get("size", "draft")
     if size not in SIZES:
         fail("Invalid size.")
     voice = s.get("voice", "clip")
-    if voice not in ("clip", "local"):
+    if voice not in ("clip", "local", "file"):
         fail("Invalid voice.")
     refs = s.get("refs", [])
     if not isinstance(refs, list) or len(refs) > 8:
@@ -115,6 +121,7 @@ def shot_schema(p, s):
             "frame": asset(p, s.get("frame"), "image"),
             "refs": [asset(p, x, "image") for x in refs if x],
             "clip": asset(p, s.get("clip"), "video"),
+            "audio": asset(p, s.get("audio"), "audio"),
             "dialogue": text(s.get("dialogue", ""), 600, "dialogue")}
 
 def media_path(pid, aid, kind):
@@ -150,6 +157,7 @@ def styles():
 def health():
     out = {"ffmpeg": bool(shutil.which("ffmpeg") and shutil.which("ffprobe")),
            "custom": bool(os.getenv("AIVID_CINEMA_WORKFLOW")),
+           "framepack": False,
            "comfy": False, "wan_ready": False}
     try:
         comfy = Comfy()
@@ -164,6 +172,17 @@ def health():
         out.update(wan_ready=not missing, missing_models=missing)
     except Exception as exc:
         out["note"] = str(exc)[:600]
+    try:
+        import importlib.util
+        if importlib.util.find_spec("gradio_client"):
+            from cinema_framepack import base_url
+            from cinema_engine import NoRedirect
+            import urllib.request
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+            with opener.open(base_url() + "/config", timeout=2) as response:
+                out["framepack"] = response.status == 200
+    except Exception:
+        pass
     return out
 
 @router.get("/api/projects")
@@ -183,7 +202,7 @@ def create(body: dict = Body(...)):
     with LOCK:
         p = {"id": new_id(), "title": text(body.get("title", "Untitled film"), 120, "title"),
              "format": "landscape", "language": "vi", "shots": [], "media": {},
-             "music": "", "job": {"state": "idle", "message": ""}}
+             "music": "", "exports": [], "job": {"state": "idle", "message": ""}}
         write(p)
         return p
 
@@ -296,22 +315,27 @@ def finish(pid, fn):
         with LOCK:
             ACTIVE = None
 
-@router.post("/api/projects/{pid}/generate/{sid}")
-def generate(pid: str, sid: str, body: dict = Body(...)):
-    if body.get("rights") is not True:
-        fail("Confirm permission to use the selected images and likenesses.")
-    with LOCK:
-        p = read(pid)
-        editable(p)
-        s = copy.deepcopy(lookup(p, ident(sid)))
-        if not s["prompt"]:
-            fail("Write a motion prompt first.")
-        if s["engine"] == "wan" and s["refs"]:
-            fail("Wan's built-in graph uses a single composed start image, not multiple identity references. Select a custom workflow for extra references.")
-        if s["engine"] == "custom" and not os.getenv("AIVID_CINEMA_WORKFLOW"):
-            fail("Configure AIVID_CINEMA_WORKFLOW to a trusted local API graph.")
-        start_job(p, "submitting", "Sending workflow to local ComfyUI")
-        def work():
+def check_generation(s):
+    if not s["prompt"]:
+        fail("Write a motion prompt first: " + s["title"])
+    if s["engine"] != "custom" and s["refs"]:
+        fail("Only custom workflows consume extra references. Prepare one composed start image.")
+    if s["engine"] == "framepack" and not s["frame"]:
+        fail("FramePack requires a start image: " + s["title"])
+    if s["engine"] == "custom" and not os.getenv("AIVID_CINEMA_WORKFLOW"):
+        fail("Configure AIVID_CINEMA_WORKFLOW to a trusted local API graph.")
+
+def render_one(pid, s, index, total):
+    label = f"Shot {index}/{total}: {s['title']}"
+    status_update(pid, state="generating", message=label, shot_id=s["id"],
+                  done=index-1, total=total, prompt_id=None)
+    aid = new_id()
+    path = media_path(pid, aid, "video")
+    try:
+        if s["engine"] == "framepack":
+            from cinema_framepack import render
+            render(s, media_path(pid, s["frame"], "image"), path)
+        else:
             c = Comfy()
             first = c.upload(media_path(pid, s["frame"], "image")) if s["frame"] else None
             refs = [c.upload(media_path(pid, r, "image")) for r in s["refs"]]
@@ -322,24 +346,53 @@ def generate(pid: str, sid: str, body: dict = Body(...)):
                 template = json.loads(Path(os.environ["AIVID_CINEMA_WORKFLOW"]).read_text(encoding="utf-8"))
                 graph = custom_graph(template, s, first, refs, prefix)
             prompt_id = c.submit(graph)
-            status_update(pid, state="generating", prompt_id=prompt_id, shot_id=sid)
+            status_update(pid, state="generating", prompt_id=prompt_id, message=label + " — see ComfyUI for GPU progress.")
             out = c.wait(prompt_id)
-            aid = new_id()
-            path = media_path(pid, aid, "video")
-            try:
-                c.download(out, path)
-                info = probe(path)
-                with LOCK:
-                    current = read(pid)
-                    current["media"][aid] = {"kind": "video", "name": s["title"] + " (AI take)", "duration": info["duration"]}
-                    lookup(current, sid)["clip"] = aid
-                    current["job"].update(state="complete", message="AI video ready. Review the face and motion before exporting.")
-                    write(current)
-            except Exception:
-                path.unlink(missing_ok=True)
-                raise
-        threading.Thread(target=finish, args=(pid, work), daemon=True).start()
-        return p
+            c.download(out, path)
+        info = probe(path)
+        if not info["video"]:
+            raise ValueError("Engine returned no video.")
+        with LOCK:
+            current = read(pid)
+            current["media"][aid] = {"kind": "video", "name": s["title"] + " (AI take)", "duration": info["duration"]}
+            lookup(current, s["id"])["clip"] = aid
+            current["job"].update(done=index, total=total, message=label + " ready")
+            write(current)
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+
+def generate_many(p, shots):
+    if not shots:
+        fail("No shots to generate.")
+    for s in shots:
+        check_generation(s)
+    pid = p["id"]
+    start_job(p, "submitting", "Preparing local generation")
+    def work():
+        for i, s in enumerate(shots, 1):
+            render_one(pid, s, i, len(shots))
+        status_update(pid, state="complete", message="Video takes ready. Review face and motion before export.")
+    threading.Thread(target=finish, args=(pid, work), daemon=True).start()
+    return p
+
+@router.post("/api/projects/{pid}/generate/{sid}")
+def generate(pid: str, sid: str, body: dict = Body(...)):
+    if body.get("rights") is not True:
+        fail("Confirm permission to use the selected images and likenesses.")
+    with LOCK:
+        p = read(pid)
+        editable(p)
+        return generate_many(p, [copy.deepcopy(lookup(p, ident(sid)))])
+
+@router.post("/api/projects/{pid}/generate-missing")
+def generate_missing(pid: str, body: dict = Body(...)):
+    if body.get("rights") is not True:
+        fail("Confirm permission to use the selected images and likenesses.")
+    with LOCK:
+        p = read(pid)
+        editable(p)
+        return generate_many(p, [copy.deepcopy(s) for s in p["shots"] if not s["clip"]])
 
 @router.post("/api/projects/{pid}/export")
 def export(pid: str, body: dict = Body(...)):
@@ -351,6 +404,8 @@ def export(pid: str, body: dict = Body(...)):
         editable(p)
         if not p["shots"] or any(not s["clip"] for s in p["shots"]):
             fail("Every shot must have a real video clip. No still-image fallback.")
+        if any(s["voice"] == "file" and not s.get("audio") for s in p["shots"]):
+            fail("Select an audio file for every shot using imported dialogue.")
         snapshot = copy.deepcopy(p)
         export_id = new_id()
         destination = folder(pid) / "exports" / export_id / "film.mp4"
@@ -359,8 +414,12 @@ def export(pid: str, body: dict = Body(...)):
             try:
                 duration = export_film(snapshot, folder(pid), destination,
                                        lambda msg: status_update(pid, message=msg))
-                status_update(pid, state="complete", message="Film exported",
-                              export_id=export_id, duration=duration)
+                with LOCK:
+                    current = read(pid)
+                    current.setdefault("exports", []).append({"id": export_id, "duration": duration})
+                    current["job"].update(state="complete", message="Film exported",
+                                          export_id=export_id, duration=duration)
+                    write(current)
             except Exception:
                 shutil.rmtree(destination.parent, ignore_errors=True)
                 raise

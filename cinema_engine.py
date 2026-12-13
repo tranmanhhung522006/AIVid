@@ -247,6 +247,12 @@ def export_film(project, folder, dest, progress=lambda _msg: None):
                     raise ValueError("Dialogue longer than clip: " + shot["title"] +
                                      ". Shorten dialogue or generate a longer shot.")
                 args += ["-i", audio, "-map", "0:v:0", "-map", "1:a:0"]
+            elif shot["voice"] == "file":
+                audio = folder / "media" / (check_id(shot["audio"]) + ".audio")
+                audio_info = probe(audio)
+                if not audio_info["audio"] or audio_info["duration"] > duration + .05:
+                    raise ValueError("Imported audio is invalid or longer than clip: " + shot["title"])
+                args += ["-i", audio, "-map", "0:v:0", "-map", "1:a:0"]
             elif info["audio"]:
                 args += ["-map", "0:v:0", "-map", "0:a:0"]
             else:

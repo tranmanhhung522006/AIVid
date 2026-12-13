@@ -22,7 +22,7 @@ apply. This branch has no verified GPU benchmark or identity guarantee.
    The paths are relative to ComfyUI/models. These are large files. A recent
    ComfyUI with the native Wan22ImageToVideoLatent, CreateVideo and SaveVideo
    nodes is required. Start ComfyUI, test its official 5B video example first.
-4. Run AIVid's run.bat as before (or run.sh on Linux/macOS), open
+4. Run AIVid's run.bat (or run.sh on Linux/macOS). The local launcher clears cloud database/API variables for this process, disables proxy headers, and opens
    http://127.0.0.1:8000/cinema/ and click the engine check. The page reports
    connectivity, model filenames and reported GPU memory, not proof of available
    inference memory. Optional environment AIVID_COMFY_PORT changes the loopback port.
@@ -41,7 +41,8 @@ apply. This branch has no verified GPU benchmark or identity guarantee.
    24fps MP4 with an optional soft subtitle track plus SRT. Audio in the source
    clips is retained unless you select offline eSpeak narration. A dialogue
    longer than its video fails clearly instead of stretching the image. This
-   is not automatic lip-sync. Upload a pre-lip-synced video to preserve it.
+   is not automatic lip-sync. You can import a per-shot dialogue recording
+   instead. Upload a pre-lip-synced video to preserve its mouth movements.
 
 ## A low-VRAM laptop
 
@@ -50,9 +51,17 @@ draft resolution. Try ComfyUI's documented low-VRAM settings and a 1-second
 test. Do not buy anything based on this app's status check alone.
 For NVIDIA RTX laptops, the official FramePack project
 https://github.com/lllyasviel/FramePack documents a 6 GB minimum. It has its own
-desktop UI and needs substantial system RAM, disk space and time. Use that UI
-to generate a clip from your approved scene image, then import the MP4 into
-AIVid. FramePack is not automatically driven by this release. Multiple
+desktop UI and needs substantial system RAM, disk space and time. For experimental direct integration install the optional client:
+
+    .venv\Scripts\python.exe -m pip install -r requirements-cinema.txt
+
+Start official FramePack demo_gradio.py with --server 127.0.0.1 --port 7860,
+without --share. In AIVid select FramePack, choose a starting image, and
+generate. The adapter checks the official 13-input /process signature.
+AIVID_FRAMEPACK_PORT can choose another loopback port. FramePack determines
+its native resolution from the image; the final export normalizes to 24fps.
+If the API is incompatible, use FramePack's own UI and import the MP4.
+Do not run two GPU engines simultaneously on a low-VRAM machine. Multiple
 people in one video and consistency across shots remain hard; review every
 take, avoid changing reference angles unnecessarily, and use approved
 keyframes, short shots and the same clothing.
@@ -92,8 +101,9 @@ https://docs.comfy.org/development/comfyui-server/comms_routes .
 - 120 shots/project, up to 30 minutes of actual film, 64 MB per manual
   upload and 512 MB per generated clip download. Film length is the sum
   of actual clips, not a promise of arbitrary-length single generation.
-- One generation/export at a time. No automatic queue of the entire movie;
-  this enables review before consuming GPU time. No automatic retries.
+- One generation/export at a time. Generate one shot or explicitly queue
+  missing shots in timeline order. The batch stops on its first failure and
+  keeps successful takes. No automatic retries. Test one shot first.
   AIVid restart marks interrupted jobs; an already queued ComfyUI prompt
   may continue in ComfyUI. Import the result manually if necessary.
 - The local library intentionally keeps previous takes and exports.
@@ -107,3 +117,7 @@ https://docs.comfy.org/development/comfyui-server/comms_routes .
 Run python -m pytest -q and node --check cinema_ui/app.js. Unit tests exercise
 the local graph, validation, storage and export preconditions without GPU.
 A real 1–3 second video test on your GPU is required before bulk rendering.
+
+## Where videos are saved
+
+Finished movies are retained at `data/cinema/<project-id>/exports/<export-id>/film.mp4`, with `film.srt` next to them, and are downloadable in the project's export history. Source images, audio and takes are retained in `media/`. These local cinematic exports are not part of the legacy temporary export janitor. Set `STUDIO_DATA` before launching to choose a different drive. Never commit the project folders to GitHub.

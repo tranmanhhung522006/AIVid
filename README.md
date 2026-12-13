@@ -1,6 +1,6 @@
 # AIVid — Animation + Local Cinematic Studio
 
-New: local-only AI video mode at `/cinema/`. See [Cinematic Studio setup](docs/CINEMA.md). The animation studio and Render Free deployment retain their original limits.
+**Recommended: local-only mode.** Run `run.bat` on Windows or `run.sh` on Linux/macOS to open Cinematic Studio. No Neon, Render, or API key is needed. Video assets and completed films remain on your drive under `data/cinema`. See [Cinematic Studio setup](docs/CINEMA.md). Legacy cloud animation deployment remains optional.
 
 ## Deploy Render + Neon
 1. Create a Neon PostgreSQL project and copy its connection string (TLS `sslmode=require`).

@@ -24,7 +24,7 @@ async function check(){
     if(checking)return;
     checking=true;
     const p=$("engine");p.textContent="Đang kiểm tra FFmpeg và ComfyUI...";
-    try{const h=await api("/health");p.replaceChildren(el("h2","Engine local"),el("p","FFmpeg: "+(h.ffmpeg?"sẵn sàng":"chưa có")+" · ComfyUI: "+(h.comfy?"đã kết nối":"chưa kết nối")+" · Wan 2.2: "+(h.wan_ready?"đã tìm thấy model":"chưa sẵn sàng")),
+    try{const h=await api("/health");p.replaceChildren(el("h2","Engine local"),el("p","FFmpeg: "+(h.ffmpeg?"sẵn sàng":"chưa có")+" · ComfyUI: "+(h.comfy?"đã kết nối":"chưa kết nối")+" · Wan 2.2: "+(h.wan_ready?"đã tìm thấy model":"chưa sẵn sàng")+" · FramePack: "+(h.framepack?"đã kết nối":"chưa kết nối")),
         el("p",h.devices?.map(d=>d.name+" · "+(d.vram_total/1073741824).toFixed(1)+" GB VRAM").join(" | ")||"Chưa xác minh GPU."),
         el("p",h.missing_models?.length?"Thiếu: "+h.missing_models.join(", "):h.note||"Workflow tùy chỉnh: "+(h.custom?"đã cấu hình":"chưa cấu hình"),"small"));
         const a=el("a","Hướng dẫn cài model Wan chính thức");a.href="https://comfyanonymous.github.io/ComfyUI_examples/wan22/";a.target="_blank";a.rel="noopener";p.append(a);
@@ -74,10 +74,10 @@ function draw(){
         field(form,"Tên cảnh",input(s.title,v=>s.title=v));
         field(form,"Prompt chuyển động",area(s.prompt,v=>s.prompt=v));
         field(form,"Negative prompt (không bắt buộc)",area(s.negative,v=>s.negative=v));
-        const row=el("div",undefined,"grid");field(row,"Engine",select(s.engine,[["wan","Wan 2.2 local"],["custom","Workflow tùy chỉnh"]],v=>{s.engine=v;if(v==="wan")s.refs=[];draw()}));
+        const row=el("div",undefined,"grid");field(row,"Engine",select(s.engine,[["wan","Wan 2.2 local"],["framepack","FramePack local (thử nghiệm)"],["custom","Workflow tùy chỉnh"]],v=>{s.engine=v;if(v!=="custom")s.refs=[];draw()}));
         field(row,"Thời lượng (1–8s)",input(s.seconds,v=>s.seconds=v,"number"));field(row,"Bước render (4–50)",input(s.steps,v=>s.steps=v,"number"));
         field(row,"Seed",input(s.seed,v=>s.seed=v,"number"));
-        field(row,"Kích thước",select(s.size,[["draft","Draft 640×384"],["portrait","Dọc 384×640"],["hd","HD 1280×704"]],v=>s.size=v));form.append(row);
+        if(s.engine==="framepack")row.append(el("p","FramePack chọn kích thước theo ảnh mở đầu; cần một keyframe.","small"));else field(row,"Kích thước",select(s.size,[["draft","Draft 640×384"],["portrait","Dọc 384×640"],["hd","HD 1280×704"]],v=>s.size=v));form.append(row);
         field(form,"Ảnh mở đầu",select(s.frame,[["","Không (text-to-video)"],...assets("image")],v=>{s.frame=v;draw();}));
         if(s.engine==="custom"){
             const refs=el("select");refs.multiple=true;refs.size=Math.min(5,assets("image").length||1);
@@ -85,18 +85,19 @@ function draw(){
             refs.onchange=()=>{s.refs=[...refs.selectedOptions].map(o=>o.value);change()};field(form,"Tham chiếu bổ sung theo thứ tự thư viện (tối đa 8)",refs);
         }
         field(form,"Lời thoại / phụ đề",area(s.dialogue,v=>s.dialogue=v));
-        field(form,"Âm thanh",select(s.voice,[["clip","Giữ âm thanh clip / không thoại mới"],["local","Thay bằng lời đọc eSpeak"]],v=>s.voice=v));
+        field(form,"Âm thanh",select(s.voice,[["clip","Giữ âm thanh clip / không thoại mới"],["local","Thay bằng lời đọc eSpeak"],["file","Thay bằng file thoại nhập"]],v=>{s.voice=v;draw()}));
+        if(s.voice==="file")field(form,"File thoại",select(s.audio,[["","Chọn audio"],...assets("audio")],v=>s.audio=v));
         const gen=button(s.clip?"Tạo take mới":"Gen video AI",()=>generate(i),"");form.append(gen);
         layout.append(visual,form);card.append(layout);shots.append(card);
     });
-    for(const id of ["title","format","language","music","save","upload","file","kind","assetname","add","approved","export"])$(id).disabled=locked;
+    for(const id of ["title","format","language","music","save","upload","file","kind","assetname","add","batch","approved","export"])$(id).disabled=locked;
     shots.querySelectorAll("input,textarea,select").forEach(e=>e.disabled=locked);
     $("projects").disabled=locked;$("new").disabled=locked;$("newtitle").disabled=locked;
     refreshSummary();showJob();
 }
 function showJob(){
     const j=project?.job||{};
-    if(j.message)say(j.message,j.state==="error"||j.state==="interrupted");
+    if(j.message)say(j.message+(j.total?" · "+(j.done||0)+"/"+j.total:""),j.state==="error"||j.state==="interrupted");
     const box=$("downloads");box.replaceChildren();
     const exports=project?.exports||[];
     for(const e of exports){
@@ -130,8 +131,9 @@ async function upload(){
 async function action(fn){
     if(busy||isRunning(project))return;
     busy=true;
-    try{await fn();}catch(e){say(e.message,true);}
-    finally{busy=false;draw();schedule();}
+    let error;
+    try{await fn();}catch(e){error=e.message;}
+    finally{busy=false;draw();schedule();if(error)say(error,true);}
 }
 function schedule(){
     clearTimeout(timer);if(!isRunning(project))return;
@@ -148,7 +150,8 @@ $("new").onclick=()=>action(async()=>{if(dirty&&!confirm("Bỏ các chỉnh sử
 for(const id of ["title","format","language","music"])$(id).onchange=()=>{project[id]=$(id).value;change()};
 $("save").onclick=()=>action(async()=>{await save();await list(project.id);say("Đã lưu dự án.");});
 $("upload").onclick=()=>action(upload);
-$("add").onclick=()=>action(()=>{if(project.shots.length>=120)throw Error("Tối đa 120 cảnh.");project.shots.push({title:"Cảnh "+(project.shots.length+1),prompt:"",negative:"",seconds:3,steps:20,seed:Math.floor(Math.random()*4294967296),size:project.format==="portrait"?"portrait":"draft",engine:"wan",voice:"clip",frame:"",refs:[],clip:"",dialogue:""});change();});
+$("add").onclick=()=>action(()=>{if(project.shots.length>=120)throw Error("Tối đa 120 cảnh.");project.shots.push({title:"Cảnh "+(project.shots.length+1),prompt:"",negative:"",seconds:3,steps:20,seed:Math.floor(Math.random()*4294967296),size:project.format==="portrait"?"portrait":"draft",engine:"wan",voice:"clip",frame:"",refs:[],clip:"",audio:"",dialogue:""});change();});
+$("batch").onclick=()=>action(async()=>{const n=project.shots.filter(s=>!s.clip).length;if(!n)throw Error("Tất cả cảnh đã có clip.");if(!confirm("Render lần lượt "+n+" cảnh còn thiếu? Nên thử một cảnh trước. Tôi có quyền sử dụng ảnh đã chọn."))return;await save();project=await api(path("/generate-missing"),"POST",{rights:true});});
 $("export").onclick=()=>action(async()=>{if(!$("approved").checked)throw Error("Xác nhận đã duyệt nội dung trước khi xuất.");await save();project=await api(path("/export"),"POST",{approved:true});});
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue="";}});
 (async()=>{try{await list();await check();}catch(e){say(e.message,true);}})();
