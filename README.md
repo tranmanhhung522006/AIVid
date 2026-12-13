@@ -1,4 +1,6 @@
-# AIVid v0.4 — Personal animation studio
+# AIVid — Animation + Local Cinematic Studio
+
+New: local-only AI video mode at `/cinema/`. See [Cinematic Studio setup](docs/CINEMA.md). The animation studio and Render Free deployment retain their original limits.
 
 ## Deploy Render + Neon
 1. Create a Neon PostgreSQL project and copy its connection string (TLS `sslmode=require`).

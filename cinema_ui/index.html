@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIVid · Cinematic Studio</title><link rel="stylesheet" href="/cinema/ui.css"></head>
+<body><header><div><a href="/">← Animation Studio</a><h1>AIVid <span>Cinematic Studio</span></h1><p>Local AI video · GPU của bạn · Không tự gọi API trả phí</p></div><button id="check">Kiểm tra engine</button></header>
+<main><section id="engine" class="panel">Chưa kiểm tra ComfyUI.</section>
+<section class="panel project"><h2>Dự án</h2><div class="line"><select id="projects" aria-label="Dự án"></select><input id="newtitle" placeholder="Tên phim mới"><button id="new">Tạo phim</button></div>
+<div id="settings" hidden><div class="line"><label>Tên phim<input id="title"></label><label>Khung hình<select id="format"><option value="landscape">16:9 ngang</option><option value="portrait">9:16 dọc</option></select></label><label>Giọng đọc<select id="language"><option value="vi">Tiếng Việt</option><option value="en">English</option></select></label><label>Nhạc nền<select id="music"></select></label></div><button id="save">Lưu dự án</button></div></section>
+<div id="workspace" hidden>
+<section class="panel"><h2>1. Thư viện nhân vật &amp; tư liệu</h2><p>Tải riêng ảnh mỗi người và ảnh toàn cảnh đã bố trí nhân vật. Wan mặc định nhận một ảnh mở đầu; ảnh tham chiếu riêng chỉ được đưa vào workflow tùy chỉnh có node hỗ trợ. Không cam kết khuôn mặt giống tuyệt đối.</p>
+<div class="line"><input id="file" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime,audio/*"><select id="kind"><option value="image">Ảnh nhân vật / keyframe</option><option value="video">Clip đã render (FramePack, ComfyUI...)</option><option value="audio">Nhạc nền</option></select><input id="assetname" placeholder="Tên tư liệu / nhân vật"><button id="upload">Nhập tư liệu</button></div>
+<div id="media" class="media-grid"></div></section>
+<section class="panel"><div class="line"><div><h2>2. Storyboard &amp; cảnh quay</h2><p id="summary"></p></div><button id="add">+ Thêm cảnh</button></div><p>Chọn ảnh mở đầu nếu muốn giữ nhận diện; bỏ trống để tạo video từ prompt. Prompt nên mô tả chuyển động, bố cục, góc máy. Cảnh thử nên dài 1–3 giây, Draft.</p><div id="shots"></div></section>
+<section class="panel"><h2>3. Duyệt và xuất phim</h2><p>Chỉ xuất khi tất cả cảnh có clip thật. Ghép bằng FFmpeg, xuất 720p 24 FPS, MP4 và SRT. Giọng eSpeak là lời đọc, không phải lip-sync; clip có thoại sẵn có thể giữ âm thanh.</p><label class="check"><input type="checkbox" id="approved"> Tôi đã xem clip, kiểm tra khuôn mặt, nội dung và có quyền sử dụng ảnh / âm thanh.</label><button id="export">Xuất phim MP4</button><div id="downloads"></div></section>
+</div><div role="status" id="notice" aria-live="polite"></div></main>
+<script src="/cinema/ui.js" defer></script></body></html>
